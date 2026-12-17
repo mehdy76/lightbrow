@@ -19,6 +19,11 @@ var (
 	gtkWidgetSetCanFocus    func(widget uintptr, can bool)
 	gtkWidgetShowAll        func(widget uintptr)
 	gtkWindowFullscreen     func(window uintptr)
+	gtkEntryNew             func() uintptr
+	gtkEntrySetText         func(entry uintptr, text string)
+	gtkEntryGetText         func(entry uintptr) string
+	gtkWidgetHasFocus       func(widget uintptr) bool
+	gtkWidgetGrabFocus      func(widget uintptr)
 	gObjectRef              func(obj uintptr) uintptr
 	gObjectUnref            func(obj uintptr)
 	gSignalConnectData      func(instance uintptr, signal string, handler, data, destroy uintptr, flags int32) uint64
@@ -48,6 +53,11 @@ func loadGTK() {
 	reg(&gtkWidgetSetCanFocus, "gtk_widget_set_can_focus")
 	reg(&gtkWidgetShowAll, "gtk_widget_show_all")
 	reg(&gtkWindowFullscreen, "gtk_window_fullscreen")
+	reg(&gtkEntryNew, "gtk_entry_new")
+	reg(&gtkEntrySetText, "gtk_entry_set_text")
+	reg(&gtkEntryGetText, "gtk_entry_get_text")
+	reg(&gtkWidgetHasFocus, "gtk_widget_has_focus")
+	reg(&gtkWidgetGrabFocus, "gtk_widget_grab_focus")
 	reg(&gObjectRef, "g_object_ref")
 	reg(&gObjectUnref, "g_object_unref")
 	reg(&gSignalConnectData, "g_signal_connect_data")
@@ -57,11 +67,11 @@ func loadGTK() {
 //
 //	GtkWindow
 //	└── vertical GtkBox
-//	    ├── horizontal GtkBox (toolbar): [◀] [▶] ............ [✕]
+//	    ├── horizontal GtkBox (toolbar, if any): [◀] [▶] [↻] [⌂] [ url... ] [✕]
 //	    └── WebKitWebView (fills the remaining space)
-func newBrowser() webview.WebView {
+func newBrowser(c config) webview.WebView {
 	w := webview.New(false)
-	a := actions{w}
+	a := actions{w, c.home}
 	loadGTK()
 
 	win := uintptr(w.Window())
@@ -72,27 +82,52 @@ func newBrowser() webview.WebView {
 	gtkContainerRemove(win, view)
 
 	vbox := gtkBoxNew(gtkOrientationVertical, 0)
-	bar := gtkBoxNew(gtkOrientationHorizontal, 4)
-	gtkContainerSetBorder(bar, 4)
 
-	button := func(icon, tip string, onClick func()) uintptr {
-		b := gtkButtonNewFromIcon(icon, gtkIconSizeLargeToolbar)
-		gtkWidgetSetTooltipText(b, tip)
-		gtkWidgetSetCanFocus(b, false) // keep keyboard focus on the page
-		cb := purego.NewCallback(func(_, _ uintptr) uintptr { onClick(); return 0 })
-		gSignalConnectData(b, "clicked", cb, 0, 0, 0)
-		return b
+	if len(c.buttons) > 0 || c.urlbar {
+		bar := gtkBoxNew(gtkOrientationHorizontal, 4)
+		gtkContainerSetBorder(bar, 4)
+		for _, def := range c.buttons {
+			b := gtkButtonNewFromIcon(def.icon, gtkIconSizeLargeToolbar)
+			gtkWidgetSetTooltipText(b, def.tip)
+			gtkWidgetSetCanFocus(b, false) // keep keyboard focus on the page
+			do := def.do
+			cb := purego.NewCallback(func(_, _ uintptr) uintptr { do(a); return 0 })
+			gSignalConnectData(b, "clicked", cb, 0, 0, 0)
+			if def.right {
+				gtkBoxPackEnd(bar, b, false, false, 0)
+			} else {
+				gtkBoxPackStart(bar, b, false, false, 0)
+			}
+		}
+		if c.urlbar {
+			// Fills the space between the left buttons and the right ones.
+			entry := gtkEntryNew()
+			gtkEntrySetText(entry, c.home)
+			cb := purego.NewCallback(func(_, _ uintptr) uintptr {
+				a.open(gtkEntryGetText(entry))
+				gtkWidgetGrabFocus(view) // back to the page
+				return 0
+			})
+			gSignalConnectData(entry, "activate", cb, 0, 0, 0) // Enter key
+			gtkBoxPackStart(bar, entry, true, true, 0)
+			watchURL(w, func(url string) {
+				if !gtkWidgetHasFocus(entry) { // don't overwrite what the user is typing
+					gtkEntrySetText(entry, url)
+				}
+			})
+		}
+		gtkBoxPackStart(vbox, bar, false, false, 0)
 	}
-	gtkBoxPackStart(bar, button("go-previous", "Back", a.back), false, false, 0)
-	gtkBoxPackStart(bar, button("go-next", "Forward", a.forward), false, false, 0)
-	gtkBoxPackEnd(bar, button("window-close", "Close", a.close), false, false, 0)
 
-	gtkBoxPackStart(vbox, bar, false, false, 0)
 	gtkBoxPackStart(vbox, view, true, true, 0)
 	gObjectUnref(view)
 
 	gtkContainerAdd(win, vbox)
 	gtkWidgetShowAll(win)
-	gtkWindowFullscreen(win)
+	if c.fullscreen {
+		gtkWindowFullscreen(win)
+	} else {
+		w.SetSize(c.width, c.height, webview.HintNone)
+	}
 	return w
 }

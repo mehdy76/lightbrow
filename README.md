@@ -1,6 +1,6 @@
 # lightbrow
 
-Minimal full-screen web browser: one web page, with a native toolbar on top containing only ◀ Back, ▶ Forward and ✕ Close.
+Minimal web browser (full screen by default): one web page, with a native toolbar on top containing only ◀ Back, ▶ Forward, ↻ Reload, ⌂ Home (back to the URL given at start) and ✕ Close.
 
 ```bash
 ./lightbrow https://qwant.fr        # Linux
@@ -10,6 +10,25 @@ lightbrow.exe https://qwant.fr      # Windows
 If the scheme is omitted, `https://` is added (`./lightbrow qwant.fr`).
 
 To quit: ✕ button in the top-right corner (or Alt+F4).
+
+## Options
+
+Options go **before** the URL.
+
+| Option              | Default                            | Description                                                   |
+|---------------------|------------------------------------|---------------------------------------------------------------|
+| `-buttons=LIST`     | `back,forward,reload,home,close`   | Toolbar buttons to show, comma-separated. Empty (and no `-urlbar`): no toolbar. |
+| `-urlbar`          | hidden                             | Show an address bar (current URL; type an address + Enter).   |
+| `-fullscreen=false` | full screen                        | Open a normal window (title bar, resizable) instead.          |
+| `-width=N`          | `1280`                             | Window width when not full screen.                            |
+| `-height=N`         | `800`                              | Window height when not full screen.                           |
+
+```bash
+./lightbrow -buttons=back,home https://qwant.fr          # only Back and Home
+./lightbrow -buttons= https://qwant.fr                   # no toolbar (quit with Alt+F4)
+./lightbrow -fullscreen=false -width=1024 -height=768 qwant.fr
+./lightbrow -urlbar https://qwant.fr                     # with address bar
+```
 
 ## Download
 
